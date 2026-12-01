@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Expo / React Native
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.apk
+*.aab
+*.ipa
+android/
+ios/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Test output
+coverage/
+.pytest_cache/

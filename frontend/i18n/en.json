@@ -1,0 +1,14 @@
+{
+  "tabs": {
+    "home": "Home",
+    "explore": "Explore",
+    "requests": "My Requests",
+    "notifications": "Notifications",
+    "profile": "Profile"
+  },
+  "common": {
+    "requestAmbulance": "Request Ambulance",
+    "continue": "Continue",
+    "back": "Back"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "tabs": {
+    "home": "होम",
+    "explore": "खोजें",
+    "requests": "मेरे अनुरोध",
+    "notifications": "सूचनाएं",
+    "profile": "प्रोफ़ाइल"
+  },
+  "common": {
+    "requestAmbulance": "एम्बुलेंस बुलाएं",
+    "continue": "जारी रखें",
+    "back": "वापस"
+  }
+}

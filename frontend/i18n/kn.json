@@ -1,0 +1,14 @@
+{
+  "tabs": {
+    "home": "ಮುಖಪುಟ",
+    "explore": "ಅನ್ವೇಷಿಸಿ",
+    "requests": "ನನ್ನ ವಿನಂತಿಗಳು",
+    "notifications": "ಅಧಿಸೂಚನೆಗಳು",
+    "profile": "ಪ್ರೊಫೈಲ್"
+  },
+  "common": {
+    "requestAmbulance": "ಆಂಬ್ಯುಲೆನ್ಸ್ ವಿನಂತಿಸಿ",
+    "continue": "ಮುಂದುವರಿಸಿ",
+    "back": "ಹಿಂದೆ"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "LifeSaver",
+    "slug": "lifesaver",
+    "scheme": "lifesaver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#102A43",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.lifesaver.app"
+    },
+    "android": {
+      "package": "com.lifesaver.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#102A43"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LifeSaver uses your location once to fill in the pickup address for a demo emergency request. It is not tracked in the background."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "is_simulated_demo": true,
+  "note": "Synthetic illustrative emergency demand baseline by Bengaluru zone and hour of day for Phase 10 demonstration only.",
+  "zones": [
+    {
+      "id": "central_mg_road",
+      "name": "Central / MG Road",
+      "latitude": 12.9756,
+      "longitude": 77.6066,
+      "base_daily_calls": 28,
+      "top_category": "accident_injury",
+      "peak_hours": [8, 9, 10, 17, 18, 19, 20, 21]
+    },
+    {
+      "id": "indiranagar",
+      "name": "Indiranagar",
+      "latitude": 12.9784,
+      "longitude": 77.6408,
+      "base_daily_calls": 21,
+      "top_category": "heart_breathing",
+      "peak_hours": [7, 8, 9, 18, 19, 20, 22]
+    },
+    {
+      "id": "koramangala",
+      "name": "Koramangala",
+      "latitude": 12.9352,
+      "longitude": 77.6245,
+      "base_daily_calls": 24,
+      "top_category": "accident_injury",
+      "peak_hours": [9, 10, 18, 19, 20, 21, 22, 23]
+    },
+    {
+      "id": "whitefield",
+      "name": "Whitefield",
+      "latitude": 12.9698,
+      "longitude": 77.75,
+      "base_daily_calls": 19,
+      "top_category": "other_medical",
+      "peak_hours": [8, 9, 10, 17, 18, 19]
+    },
+    {
+      "id": "jayanagar",
+      "name": "Jayanagar",
+      "latitude": 12.9308,
+      "longitude": 77.5838,
+      "base_daily_calls": 16,
+      "top_category": "heart_breathing",
+      "peak_hours": [6, 7, 8, 17, 18, 19]
+    }
+  ]
+}
