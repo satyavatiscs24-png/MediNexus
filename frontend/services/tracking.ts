@@ -22,6 +22,8 @@ export interface TrackingContext {
   hospitalCoordinate: LatLng;
   trip: CitizenTrip | null;
   driverCoordinate: LatLng | null;
+  locationSource: 'gps' | 'demo' | null;
+  locationUpdatedAt: string | null;
   tripStatus: TripStatus | null;
   etaMinutes: number | null;
   migration004Available: boolean;
@@ -59,6 +61,8 @@ function buildDemoContext(): TrackingContext {
     hospitalCoordinate: DEMO_HOSPITAL_POINT,
     trip: null,
     driverCoordinate: null,
+    locationSource: 'demo',
+    locationUpdatedAt: null,
     tripStatus: 'en_route_hospital',
     etaMinutes: 7,
     migration004Available: false,
@@ -118,6 +122,8 @@ export async function loadTrackingContext(explicitRequestId?: string): Promise<T
         hospitalCoordinate,
         trip,
         driverCoordinate,
+        locationSource: ctx.location_source ?? trip?.location_source ?? null,
+        locationUpdatedAt: ctx.location_updated_at ?? trip?.location_updated_at ?? null,
         tripStatus: ctx.trip_status ?? trip?.status ?? null,
         etaMinutes: ctx.eta_minutes ?? trip?.eta_minutes ?? null,
         migration004Available: true,
@@ -136,11 +142,13 @@ export async function loadTrackingContext(explicitRequestId?: string): Promise<T
       emergencyType: req.emergency_type,
       pickupAddress: req.pickup_address,
       pickupCoordinate,
-      hospitalName: trip?.hospital_name ?? 'Demo City General Hospital',
-      hospitalAddress: 'Demo Hospital Destination',
+      hospitalName: trip?.hospital_name ?? 'Awaiting Hospital Confirmation',
+      hospitalAddress: trip?.hospital_name ? `${trip.hospital_name} (Verified Facility)` : 'Destination pending driver selection',
       hospitalCoordinate: DEMO_HOSPITAL_POINT,
       trip,
       driverCoordinate,
+      locationSource: trip?.location_source ?? null,
+      locationUpdatedAt: trip?.location_updated_at ?? null,
       tripStatus: trip?.status ?? null,
       etaMinutes: trip?.eta_minutes ?? null,
       migration004Available: false,

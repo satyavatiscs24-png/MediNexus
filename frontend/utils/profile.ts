@@ -1,9 +1,98 @@
+import { isValidE164, normalizePhone } from '@/utils/emergency';
+import { isValidFullName } from '@/utils/validation';
+
 /** Pure helpers for showing the signed-in person's details. No React, no network. */
 
 export interface ProfileLike {
   full_name?: string | null;
   email?: string | null;
   phone?: string | null;
+  home_address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pin_code?: string | null;
+}
+
+export interface PersonalProfileInput {
+  fullName: string;
+  phone: string;
+  homeAddress: string;
+  city: string;
+  state: string;
+  pinCode: string;
+}
+
+export interface PersonalProfileErrors {
+  fullName?: string;
+  phone?: string;
+  homeAddress?: string;
+  city?: string;
+  state?: string;
+  pinCode?: string;
+}
+
+export interface ValidatedPersonalProfile {
+  full_name: string;
+  phone: string | null;
+  home_address: string | null;
+  city: string | null;
+  state: string | null;
+  pin_code: string | null;
+}
+
+export function validatePersonalProfile(
+  input: PersonalProfileInput,
+  dialCode = '+91',
+): { ok: true; value: ValidatedPersonalProfile } | { ok: false; errors: PersonalProfileErrors } {
+  const errors: PersonalProfileErrors = {};
+  const fullName = input.fullName.trim();
+  if (!isValidFullName(fullName)) {
+    errors.fullName = 'Enter your full name (at least 2 characters).';
+  }
+
+  const rawPhone = input.phone.trim();
+  let normalizedPhone: string | null = null;
+  if (rawPhone) {
+    normalizedPhone = normalizePhone(rawPhone, dialCode);
+    if (!isValidE164(normalizedPhone)) {
+      errors.phone = 'Enter a valid mobile number with 8–15 digits.';
+    }
+  }
+
+  const homeAddress = input.homeAddress.trim();
+  if (homeAddress.length > 300) {
+    errors.homeAddress = 'Home address can be 300 characters at most.';
+  }
+
+  const city = input.city.trim();
+  if (city.length > 80) {
+    errors.city = 'City can be 80 characters at most.';
+  }
+
+  const stateVal = input.state.trim();
+  if (stateVal.length > 80) {
+    errors.state = 'State can be 80 characters at most.';
+  }
+
+  const pinCode = input.pinCode.trim();
+  if (pinCode && !/^[0-9]{4,10}$/.test(pinCode)) {
+    errors.pinCode = 'PIN code must be 4–10 digits.';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    value: {
+      full_name: fullName,
+      phone: normalizedPhone,
+      home_address: homeAddress || null,
+      city: city || null,
+      state: stateVal || null,
+      pin_code: pinCode || null,
+    },
+  };
 }
 
 export interface AuthUserLike {

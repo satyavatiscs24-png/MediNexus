@@ -64,6 +64,20 @@ describe('buildPayload', () => {
       expect(r.payload.notes).toBe('Gate 2');
     }
   });
+  it('preserves receiving_hospital_id when a hospital is selected', () => {
+    const r = buildPayload(
+      good({
+        receivingHospitalId: 'hosp-300m',
+        receivingHospitalName: 'Clinic 300m',
+      }),
+      'Maya Patel',
+      '+91',
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.payload.receiving_hospital_id).toBe('hosp-300m');
+    }
+  });
   it('keeps GPS coordinates only for gps locations', () => {
     const gps = buildPayload(good({ location: { source: 'gps', address: 'MG Road, Bengaluru', latitude: 12.97, longitude: 77.59 } }), 'Maya Patel', '+91');
     expect(gps.ok && gps.payload.latitude).toBe(12.97);

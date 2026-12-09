@@ -1,0 +1,9 @@
+{
+  "name": "lifesaver-admin-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/admin_web.test.mjs"
+  }
+}

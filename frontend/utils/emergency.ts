@@ -33,6 +33,8 @@ export interface RequestDraft {
   contactPhone: string;
   notes: string;
   location: DraftLocation | null;
+  receivingHospitalId?: string | null;
+  receivingHospitalName?: string | null;
 }
 
 export const emptyDraft = (): RequestDraft => ({
@@ -43,9 +45,11 @@ export const emptyDraft = (): RequestDraft => ({
   contactPhone: '',
   notes: '',
   location: null,
+  receivingHospitalId: null,
+  receivingHospitalName: null,
 });
 
-/** Row shape accepted by the database insert (see migration 002). */
+/** Row shape accepted by the database insert (see migration 002 & 010). */
 export interface NewRequestPayload {
   emergency_type: EmergencyType;
   for_self: boolean;
@@ -57,6 +61,7 @@ export interface NewRequestPayload {
   latitude: number | null;
   longitude: number | null;
   location_source: LocationSource;
+  receiving_hospital_id?: string | null;
 }
 
 /* ------------------------- field rules ------------------------- */
@@ -146,6 +151,7 @@ export function buildPayload(draft: RequestDraft, profileName: string, defaultDi
       latitude: hasCoords ? (loc.latitude as number) : null,
       longitude: hasCoords ? (loc.longitude as number) : null,
       location_source: hasCoords ? 'gps' : 'manual',
+      ...(draft.receivingHospitalId ? { receiving_hospital_id: draft.receivingHospitalId } : {}),
     },
   };
 }

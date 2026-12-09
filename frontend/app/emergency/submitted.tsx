@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Ambulance, ClipboardList, MapPin, SearchX, UserRound } from 'lucide-react-native';
+import { Ambulance, Building2, ClipboardList, MapPin, SearchX, UserRound } from 'lucide-react-native';
 import { Button, EmptyState, Screen, StatusPill } from '@/components/ui';
 import { AppBar } from '@/components/home/AppBar';
 import { DemoNotice } from '@/components/emergency/DemoNotice';
@@ -21,7 +21,7 @@ const POLL_MS = 15000;
 export default function RequestStatus() {
   const router = useRouter();
   const toast = useToast();
-  const { id, fresh } = useLocalSearchParams<{ id?: string; fresh?: string }>();
+  const { id, fresh, hospitalName } = useLocalSearchParams<{ id?: string; fresh?: string; hospitalName?: string }>();
   const justCreated = fresh === '1';
 
   const [request, setRequest] = useState<EmergencyRequest | null>(null);
@@ -176,6 +176,13 @@ export default function RequestStatus() {
             sub={`${typeLabel(request.emergency_type)} · Created ${formatRequestTime(request.created_at)}`}
           />
           <Row icon={<UserRound size={18} color={colors.primary} />} title={patient} sub={request.for_self ? 'Requested for themselves' : 'Requested for someone else'} />
+          {(request.receiving_hospital_name || request.hospital_name || hospitalName || request.receiving_hospital_id) ? (
+            <Row
+              icon={<Building2 size={18} color={colors.primary} />}
+              title={request.receiving_hospital_name ?? request.hospital_name ?? hospitalName ?? 'Selected Hospital'}
+              sub="Selected receiving hospital"
+            />
+          ) : null}
         </View>
 
         {isActive(request.status) ? (

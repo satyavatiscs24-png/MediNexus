@@ -2,6 +2,26 @@ import { haversineMeters, type LatLng } from '@/utils/tracking';
 
 export type HospitalFilter = 'all' | 'emergency' | 'icu' | 'trauma';
 
+export interface HospitalDirectoryEquipment {
+  id: string;
+  name: string;
+  category: string;
+  total_qty: number;
+  available_qty: number;
+  status: string;
+  updated_at?: string | null;
+}
+
+export interface HospitalDirectorySpecialist {
+  id: string;
+  doctor_name: string;
+  specialization: string;
+  is_present: boolean;
+  availability_date?: string | null;
+  attendance_source?: 'manual' | 'biometric';
+  updated_at?: string | null;
+}
+
 export interface HospitalDirectoryItem {
   id: string;
   name: string;
@@ -10,6 +30,7 @@ export interface HospitalDirectoryItem {
   phone: string | null;
   latitude: number | null;
   longitude: number | null;
+  operatingHours?: string | null;
   traumaLevel: string | null;
   specialties: string[];
   isDemo: boolean;
@@ -19,10 +40,28 @@ export interface HospitalDirectoryItem {
   emergencyAvailable: number;
   icuTotal: number;
   icuAvailable: number;
+  isolationTotal?: number;
+  isolationAvailable?: number;
+  pediatricTotal?: number;
+  pediatricAvailable?: number;
+  totalAvailableBeds?: number;
   traumaAvailable: boolean;
   traumaNotes: string | null;
   dataSource: 'manual_demo' | 'verified_integration';
   updatedAt: string | null;
+  isAcceptingEmergencies?: boolean;
+  isReadinessConfirmed?: boolean;
+  acceptanceStatus?: 'unconfirmed' | 'accepting' | 'limited' | 'diverting';
+  edAvailable?: boolean;
+  doctorsAvailable?: number;
+  nursesAvailable?: number;
+  icuReady?: boolean;
+  oxygenReady?: boolean;
+  equipmentReady?: boolean;
+  temporaryOverload?: boolean;
+  readinessUpdatedAt?: string | null;
+  equipment?: HospitalDirectoryEquipment[];
+  specialists?: HospitalDirectorySpecialist[];
 }
 
 export interface HospitalWithDistance extends HospitalDirectoryItem {
@@ -180,3 +219,111 @@ export function hospitalAvailabilityInfo(h: HospitalDirectoryItem): {
   }
   return { label: 'Capacity Not Entered', tone: 'neutral' };
 }
+
+export function formatDistanceMeters(meters: number | null | undefined): string {
+  if (meters == null || !Number.isFinite(meters)) return 'Distance unknown';
+  const rounded = Math.round(meters);
+  if (rounded < 1000) return `${rounded} m`;
+  return `${(rounded / 1000).toFixed(1)} km`;
+}
+
+export interface NearbyHospitalTierResult {
+  radiusMeters: 500 | 1000 | 2000;
+  radiusLabel: '500 m' | '1 km' | '2 km';
+  expanded: boolean;
+  hospitals: HospitalWithDistance[];
+  fallbackRequired: boolean;
+  message: string;
+}
+
+const CRITICAL_EQ_CATS = new Set(['oxygen', 'cardiac_monitor', 'defibrillator', 'ventilator']);
+
+export function isHospitalSuitableForEmergency(
+  h: HospitalDirectoryItem,
+  emergencyType: string = 'other_medical',
+): boolean {
+  if (h.latitude == null || h.longitude == null) return false;
+  if (h.isAcceptingEmergencies === false) return false;
+  if (h.temporaryOverload === true) return false;
+  if (h.edAvailable === false) return false;
+  if (typeof h.doctorsAvailable === 'number' && h.doctorsAvailable < 1) return false;
+  if (h.acceptanceStatus === 'diverting' || h.acceptanceStatus === 'unconfirmed') return false;
+
+  const totalBeds = h.totalAvailableBeds ?? h.generalAvailable + h.emergencyAvailable + h.icuAvailable;
+  if (emergencyType === 'heart_breathing') {
+    if (h.emergencyAvailable + h.icuAvailable < 1) return false;
+    if (h.oxygenReady === false || h.equipmentReady === false) return false;
+    if (Array.isArray(h.equipment) && h.equipment.length > 0) {
+      const hasCritEq = h.equipment.some(
+        (e) => e.status === 'available' && Number(e.available_qty || 0) >= 1 && CRITICAL_EQ_CATS.has(String(e.category).toLowerCase()),
+      );
+      if (!hasCritEq) return false;
+    }
+    return true;
+  }
+
+  if (totalBeds < 1) return false;
+  if ((emergencyType === 'burns_fire' || emergencyType === 'accident_injury' || emergencyType === 'pregnancy') && h.equipmentReady === false) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Tiered nearby emergency hospital selection:
+ * 1) <= 500 m
+ * 2) <= 1000 m (1 km)
+ * 3) <= 2000 m (2 km)
+ * Never returns any hospital beyond 2 km.
+ */
+export function searchNearbySuitableHospitals(
+  hospitals: readonly HospitalDirectoryItem[],
+  origin: LatLng | null,
+  emergencyType: string = 'other_medical',
+): NearbyHospitalTierResult {
+  if (!origin) {
+    return {
+      radiusMeters: 2000,
+      radiusLabel: '2 km',
+      expanded: false,
+      hospitals: [],
+      fallbackRequired: true,
+      message: 'Turn on GPS coordinates to search verified hospitals within 500 m – 2 km.',
+    };
+  }
+
+  const suitable = rankHospitalsByDistance(
+    hospitals.filter((h) => isHospitalSuitableForEmergency(h, emergencyType)),
+    origin,
+  ).filter((h) => h.distanceMeters != null && h.distanceMeters <= 2000);
+
+  const tiers: readonly { limit: 500 | 1000 | 2000; label: '500 m' | '1 km' | '2 km' }[] = [
+    { limit: 500, label: '500 m' },
+    { limit: 1000, label: '1 km' },
+    { limit: 2000, label: '2 km' },
+  ];
+
+  for (const tier of tiers) {
+    const inTier = suitable.filter((h) => (h.distanceMeters as number) <= tier.limit);
+    if (inTier.length > 0) {
+      return {
+        radiusMeters: tier.limit,
+        radiusLabel: tier.label,
+        expanded: tier.limit > 500,
+        hospitals: inTier,
+        fallbackRequired: false,
+        message: `Found ${inTier.length} suitable hospital${inTier.length === 1 ? '' : 's'} within ${tier.label}.`,
+      };
+    }
+  }
+
+  return {
+    radiusMeters: 2000,
+    radiusLabel: '2 km',
+    expanded: true,
+    hospitals: [],
+    fallbackRequired: true,
+    message: 'No suitable hospitals with confirmed emergency capacity found within 2 km.',
+  };
+}
+

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LifeSaver Hospital — Staff &amp; Emergency Command</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <!-- Sign In View -->
+  <main id="authScreen" class="auth-shell">
+    <section class="auth-split">
+      <div class="auth-hero">
+        <div class="brand-lockup">
+          <div class="brand-heart">+</div>
+          <div>
+            <div class="brand-title">LifeSaver</div>
+            <div class="brand-tag">Hospital Emergency Portal</div>
+          </div>
+        </div>
+        <h1>Manage. Prepare. Save Lives.</h1>
+        <p class="auth-lead">
+          Coordinate incoming ambulances, real-time emergency readiness, bed capacity, and critical medical equipment in one clean clinical workspace.
+        </p>
+        <ul class="hero-points">
+          <li><strong>Privacy-First Dispatch:</strong> Citizen phone &amp; street address remain redacted under hospital RLS.</li>
+          <li><strong>Role-Enforced Safety:</strong> Staff permissions map directly to your verified PostgreSQL hospital role.</li>
+          <li><strong>Live Synchronization:</strong> Syncs directly with Citizen SOS &amp; Driver Navigation over WebSocket &amp; Supabase.</li>
+        </ul>
+        <div class="demo-disclaimer">
+          Demonstration hospitals carry <code>is_demo = true</code> until real facility integration is configured.
+        </div>
+      </div>
+
+      <div class="auth-panel card">
+        <div id="sessionLoadingView" class="hidden">
+          <h2>Restoring Hospital Session</h2>
+          <p class="muted">Verifying your Supabase credentials and hospital approval status before opening the portal...</p>
+          <div class="req-actions" style="margin-top:16px;">
+            <button id="cancelRestoreBtn" class="btn btn-outline btn-sm" type="button">Cancel &amp; Return to Sign In</button>
+          </div>
+        </div>
+
+        <div id="loginView">
+          <h2>Hospital Staff Sign In</h2>
+          <p class="muted">
+            Sign in with an approved hospital administrator or staff account. Unverified hospitals remain locked until Admin approval.
+          </p>
+          <div id="authError" class="inline-alert error hidden" style="margin:12px 0 0;"></div>
+          <form id="loginForm" class="form-stack">
+            <label class="field">
+              <span>Hospital Email</span>
+              <input id="emailInput" type="email" autocomplete="email" required placeholder="coordinator@hospital.example" />
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
+            </label>
+            <details class="config-box">
+              <summary>Connection Settings (auto-loaded from config)</summary>
+              <div class="form-stack compact">
+                <label class="field">
+                  <span>FastAPI URL</span>
+                  <input id="apiUrlInput" type="url" placeholder="http://127.0.0.1:8000" />
+                </label>
+                <label class="field">
+                  <span>Supabase URL</span>
+                  <input id="supabaseUrlInput" type="url" placeholder="https://your-project.supabase.co" />
+                </label>
+                <label class="field">
+                  <span>Supabase Publishable / Anon Key</span>
+                  <input id="supabaseKeyInput" type="text" placeholder="sb_publishable_..." />
+                </label>
+              </div>
+            </details>
+            <button id="loginSubmitBtn" class="btn btn-crimson btn-lg" type="submit">Sign In to Hospital Portal</button>
+          </form>
+
+          <div class="auth-switch-row">
+            <span class="muted">Onboarding a new hospital facility?</span>
+            <button id="openRegisterBtn" class="link-btn" type="button">Register Your Hospital →</button>
+          </div>
+        </div>
+
+        <div id="registerView" class="hidden">
+          <div class="card-head" style="margin-bottom:8px;">
+            <div>
+              <h2 style="margin:0;">Register Your Hospital</h2>
+              <div class="muted">All registrations require LifeSaver Admin verification before activation.</div>
+            </div>
+            <button id="backToLoginBtn" class="link-btn" type="button">Already registered? Sign in</button>
+          </div>
+          <div id="regError" class="inline-alert error hidden" style="margin:10px 0 0;"></div>
+          <div id="regWizardRoot"></div>
+        </div>
+
+        <div id="verifyOtpView" class="hidden"></div>
+
+        <div id="regStatusView" class="hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Main Authenticated Dashboard Shell -->
+  <div id="portalShell" class="portal-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-lockup">
+          <div class="brand-heart">+</div>
+          <div>
+            <div class="brand-title">LifeSaver</div>
+            <div class="brand-tag">Hospital Staff</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Hospital Sections">
+        <button class="nav-btn active" data-tab="overview" type="button">
+          <span class="nav-icon">◫</span>
+          <span>Overview</span>
+        </button>
+        <button class="nav-btn" data-tab="requests" type="button">
+          <span class="nav-icon">⚡</span>
+          <span>Requests</span>
+          <span id="navBadgeRequests" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-btn" data-tab="tracking" type="button">
+          <span class="nav-icon">⌖</span>
+          <span>Live Tracking</span>
+          <span id="navBadgeIncoming" class="nav-badge navy hidden">0</span>
+        </button>
+        <button class="nav-btn" data-tab="beds" type="button">
+          <span class="nav-icon">▤</span>
+          <span>Bed Management</span>
+        </button>
+        <button class="nav-btn" data-tab="equipment" type="button">
+          <span class="nav-icon">⚕</span>
+          <span>Equipment</span>
+        </button>
+        <button class="nav-btn" data-tab="readiness" type="button">
+          <span class="nav-icon">✓</span>
+          <span>Readiness</span>
+        </button>
+        <button class="nav-btn" data-tab="staff" type="button">
+          <span class="nav-icon">⚙</span>
+          <span>Hospital &amp; Staff</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div id="syncPill" class="sync-pill polling">Connecting...</div>
+        <div id="sidebarStaffCard" class="staff-mini"></div>
+        <button id="signOutBtn" class="btn btn-outline btn-sm full" type="button">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-title">
+          <div id="hospitalHeadline" class="hospital-name">Hospital Operations</div>
+          <div id="hospitalSubline" class="hospital-meta">Loading hospital verification status...</div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="notifBellBtn" class="icon-btn" type="button" title="Notifications">
+            <span>Alerts</span>
+            <span id="notifBadge" class="notif-count hidden">0</span>
+          </button>
+          <button id="refreshBtn" class="btn btn-outline btn-sm" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div id="globalBanner" class="inline-alert hidden"></div>
+
+      <section id="viewContent" class="view-content"></section>
+    </div>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modalCard" class="modal-card card"></div>
+  </div>
+
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

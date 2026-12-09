@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "LifeSaver Driver",
+    "slug": "lifesaver-driver",
+    "scheme": "lifesaver-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#102A43",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.lifesaver.driver"
+    },
+    "android": {
+      "package": "com.lifesaver.driver",
+      "adaptiveIcon": {
+        "backgroundColor": "#102A43"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LifeSaver Driver uses your location while on duty to discover nearby emergencies and share ambulance tracking during active trips. Simulated demo coordinates are clearly labelled."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

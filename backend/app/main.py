@@ -11,11 +11,12 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app.api.routes import router  # noqa: E402
+from app.api.v1_routes import v1_router, ws_router  # noqa: E402
 
 app = FastAPI(
     title="LifeSaver Backend API",
-    version="1.0.0",
-    description="Phase 13 FastAPI service: nearest-ambulance assignment, AI demand demo, analytics & OSRM proxy.",
+    version="1.1.0",
+    description="Shared LifeSaver FastAPI service: 4-app coordination, atomic dispatch, AI demand & verification, OSRM proxy & WebSockets.",
 )
 
 app.add_middleware(
@@ -31,9 +32,11 @@ def health() -> dict[str, object]:
     return {
         "status": "ok",
         "service": "lifesaver-fastapi",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "simulation_enabled": True,
     }
 
 
 app.include_router(router)
+app.include_router(v1_router)
+app.include_router(ws_router)

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LifeSaver Admin — Verification & Monitoring</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">+</div>
+        <div>
+          <div class="brand-name">LifeSaver</div>
+          <div class="brand-sub">Admin Control</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button id="navQueueBtn" class="nav-item active" type="button">Driver &amp; Entity Reviews</button>
+        <button id="navOpsBtn" class="nav-item" type="button">Operations &amp; Fleet Monitor</button>
+        <button id="navAuditBtn" class="nav-item" type="button">Audit Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sessionSummary" class="session-summary">Not signed in</div>
+        <button id="signOutBtn" class="btn btn-outline btn-sm hidden" type="button">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1>Verification Review Queue</h1>
+          <p class="subtitle">Real Supabase Auth + FastAPI RBAC (`admin` role required by PostgreSQL RLS &amp; RPCs)</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn btn-outline hidden" type="button">Refresh Queue</button>
+        </div>
+      </header>
+
+      <div id="globalBanner" class="banner hidden"></div>
+
+      <!-- Admin Login View -->
+      <section id="authCard" class="card auth-card">
+        <h2>Authorized Admin Sign In</h2>
+        <p class="muted">
+          Sign in with an existing Supabase user account assigned the <code>admin</code> role in <code>public.user_roles</code>.
+          Citizen or driver accounts without <code>admin</code> privileges are blocked by FastAPI &amp; RLS.
+        </p>
+
+        <div id="loginError" class="banner error hidden" style="margin-bottom:12px;"></div>
+
+        <form id="loginForm" class="form-grid">
+          <label>
+            <span>Admin Email</span>
+            <input id="emailInput" type="email" autocomplete="email" required placeholder="admin@lifesaver.example" />
+          </label>
+          <label>
+            <span>Password</span>
+            <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          </label>
+          <details class="config-details">
+            <summary>Connection Settings (auto-loaded from config)</summary>
+            <div class="form-grid">
+              <label>
+                <span>FastAPI URL</span>
+                <input id="apiUrlInput" type="url" placeholder="http://127.0.0.1:8000" />
+              </label>
+              <label>
+                <span>Supabase URL</span>
+                <input id="supabaseUrlInput" type="url" placeholder="https://your-project.supabase.co" />
+              </label>
+              <label>
+                <span>Supabase Publishable / Anon Key (NEVER service_role)</span>
+                <input id="supabaseKeyInput" type="text" placeholder="sb_publishable_..." />
+              </label>
+            </div>
+          </details>
+          <button id="loginSubmitBtn" class="btn btn-primary" type="submit">Sign In as Admin</button>
+        </form>
+      </section>
+
+      <!-- Verification Queue View -->
+      <section id="queueView" class="workspace hidden">
+        <div class="filter-bar">
+          <button class="filter-chip active" data-outcome="needs_review" type="button">Pending Review</button>
+          <button class="filter-chip" data-outcome="verified" type="button">Approved</button>
+          <button class="filter-chip" data-outcome="failed" type="button">Rejected</button>
+          <button class="filter-chip" data-outcome="" type="button">All Records</button>
+          <span style="width:1px;background:var(--border);margin:0 4px;"></span>
+          <button class="filter-chip subject-chip active" data-subject="" type="button">All Types</button>
+          <button class="filter-chip subject-chip" data-subject="hospital" type="button">Hospitals</button>
+          <button class="filter-chip subject-chip" data-subject="driver" type="button">Drivers</button>
+        </div>
+
+        <div class="split-grid">
+          <div class="card list-pane">
+            <h2>Applications &amp; Records</h2>
+            <div id="queueList" class="queue-list"></div>
+          </div>
+
+          <div class="card detail-pane">
+            <div id="detailEmpty" class="empty-state">Select a pending application from the queue to inspect documents and make a verification decision.</div>
+            <div id="detailContent" class="hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Operations & Live Fleet Monitor View -->
+      <section id="opsView" class="workspace hidden">
+        <div id="opsSummaryGrid" class="ops-kpi-grid"></div>
+        <div class="ops-panels">
+          <div class="card">
+            <div class="audit-header">
+              <h2>Hospitals &amp; Readiness</h2>
+              <span class="muted">Verified &amp; pending facilities synced from Supabase</span>
+            </div>
+            <div id="opsHospitalsList" class="audit-list"></div>
+          </div>
+          <div class="card">
+            <div class="audit-header">
+              <h2>Drivers &amp; Ambulances</h2>
+              <span class="muted">Verification, duty status, and account suspension controls</span>
+            </div>
+            <div id="opsDriversList" class="audit-list"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="audit-header">
+            <h2>Emergency Requests &amp; Active Trips</h2>
+            <span class="muted">Live dispatch, driver assignment, and hospital destination tracking</span>
+          </div>
+          <div id="opsEmergenciesList" class="audit-list"></div>
+        </div>
+      </section>
+
+      <!-- Audit Logs View -->
+      <section id="auditView" class="card hidden">
+        <div class="audit-header">
+          <h2>PostgreSQL Audit Logs</h2>
+          <span class="muted">Latest 100 security &amp; verification actions</span>
+        </div>
+        <div id="auditList" class="audit-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

@@ -1,40 +1,78 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Mail, Phone, UserRound } from 'lucide-react-native';
+import { Home, Mail, MapPin, Phone, UserRound } from 'lucide-react-native';
 import { Button, Input, Screen } from '@/components/ui';
 import { AppBar } from '@/components/home/AppBar';
 import { useToast } from '@/context/ToastContext';
 import { useProfile } from '@/hooks/useProfile';
-import { ProfileError, updateFullName } from '@/services/profile';
+import { config } from '@/services/config';
+import { ProfileError, updatePersonalProfile } from '@/services/profile';
 import { colors, fonts, sizes } from '@/theme';
-import { isValidFullName } from '@/utils/validation';
+import { validatePersonalProfile, type PersonalProfileErrors } from '@/utils/profile';
 
 /**
- * Personal information (reached from Profile > Personal information).
- * Not a numbered Figma screen: built from the same design system. Only the name is editable here;
- * changing email or mobile needs a re-verification flow, which is not built yet.
+ * Personal information (Profile > Personal information).
+ * Allows editing name, mobile number, home address, city, state, and PIN code.
  */
 export default function PersonalInformation() {
   const router = useRouter();
   const toast = useToast();
-  const { userId, fullName, email, phone, status } = useProfile();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [touched, setTouched] = useState(false);
+  const { userId, fullName, email, phone, homeAddress, city, state, pinCode, status, refresh } = useProfile();
+
+  const [nameDraft, setNameDraft] = useState('');
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [addressDraft, setAddressDraft] = useState('');
+  const [cityDraft, setCityDraft] = useState('');
+  const [stateDraft, setStateDraft] = useState('');
+  const [pinDraft, setPinDraft] = useState('');
+  const [initialized, setInitialized] = useState(false);
+  const [errors, setErrors] = useState<PersonalProfileErrors>({});
   const [saving, setSaving] = useState(false);
 
-  const value = draft ?? fullName;
-  const valid = isValidFullName(value);
-  const changed = value.trim() !== fullName.trim();
-  const showError = touched && !valid ? 'Enter your full name (at least 2 characters).' : undefined;
+  useEffect(() => {
+    if (status === 'ready' && !initialized) {
+      setNameDraft(fullName);
+      setPhoneDraft(phone);
+      setAddressDraft(homeAddress);
+      setCityDraft(city);
+      setStateDraft(state);
+      setPinDraft(pinCode);
+      setInitialized(true);
+    }
+  }, [status, initialized, fullName, phone, homeAddress, city, state, pinCode]);
+
+  const changed =
+    nameDraft.trim() !== fullName.trim() ||
+    phoneDraft.trim() !== phone.trim() ||
+    addressDraft.trim() !== homeAddress.trim() ||
+    cityDraft.trim() !== city.trim() ||
+    stateDraft.trim() !== state.trim() ||
+    pinDraft.trim() !== pinCode.trim();
 
   const save = async () => {
-    setTouched(true);
-    if (!valid || !changed || !userId || saving) return;
+    if (!userId || saving) return;
+    const check = validatePersonalProfile(
+      {
+        fullName: nameDraft,
+        phone: phoneDraft,
+        homeAddress: addressDraft,
+        city: cityDraft,
+        state: stateDraft,
+        pinCode: pinDraft,
+      },
+      config.defaultDialCode,
+    );
+    if (!check.ok) {
+      setErrors(check.errors);
+      return;
+    }
+    setErrors({});
     setSaving(true);
     try {
-      await updateFullName(userId, value);
-      toast.show('Your name was updated.', 'success');
+      await updatePersonalProfile(userId, check.value);
+      refresh();
+      toast.show('Personal details updated.', 'success');
       router.back();
     } catch (e) {
       toast.show(e instanceof ProfileError ? e.message : 'Could not save your changes. Please try again.', 'error');
@@ -50,15 +88,25 @@ export default function PersonalInformation() {
           <View style={styles.card}>
             <Input
               label="Full name"
-              value={value}
-              onChangeText={setDraft}
-              onBlur={() => setTouched(true)}
-              error={showError}
+              value={nameDraft}
+              onChangeText={setNameDraft}
+              error={errors.fullName}
               autoCapitalize="words"
               autoComplete="name"
               textContentType="name"
               editable={!saving && status !== 'loading'}
               leftIcon={<UserRound size={sizes.inputIcon} color={colors.placeholder} />}
+            />
+            <Input
+              label="Mobile number"
+              value={phoneDraft}
+              onChangeText={setPhoneDraft}
+              error={errors.phone}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
+              editable={!saving && status !== 'loading'}
+              leftIcon={<Phone size={sizes.inputIcon} color={colors.placeholder} />}
             />
             <Input
               label="Email"
@@ -67,14 +115,47 @@ export default function PersonalInformation() {
               leftIcon={<Mail size={sizes.inputIcon} color={colors.placeholder} />}
             />
             <Input
-              label="Mobile number"
-              value={phone || 'Not added'}
-              editable={false}
-              leftIcon={<Phone size={sizes.inputIcon} color={colors.placeholder} />}
+              label="Home address"
+              value={addressDraft}
+              onChangeText={setAddressDraft}
+              error={errors.homeAddress}
+              placeholder="House / street / locality"
+              multiline
+              maxLength={300}
+              editable={!saving && status !== 'loading'}
+              leftIcon={<Home size={sizes.inputIcon} color={colors.placeholder} />}
             />
-            <Text style={styles.hint}>Email and mobile number cannot be changed here yet.</Text>
+            <Input
+              label="City"
+              value={cityDraft}
+              onChangeText={setCityDraft}
+              error={errors.city}
+              placeholder="e.g. Bengaluru"
+              autoCapitalize="words"
+              editable={!saving && status !== 'loading'}
+              leftIcon={<MapPin size={sizes.inputIcon} color={colors.placeholder} />}
+            />
+            <Input
+              label="State"
+              value={stateDraft}
+              onChangeText={setStateDraft}
+              error={errors.state}
+              placeholder="e.g. Karnataka"
+              autoCapitalize="words"
+              editable={!saving && status !== 'loading'}
+            />
+            <Input
+              label="PIN code"
+              value={pinDraft}
+              onChangeText={(v) => setPinDraft(v.replace(/\D/g, '').slice(0, 10))}
+              error={errors.pinCode}
+              keyboardType="number-pad"
+              placeholder="e.g. 560001"
+              editable={!saving && status !== 'loading'}
+            />
+            <Text style={styles.hint}>Email cannot be changed here without re-verification.</Text>
           </View>
-          <Button title="Save changes" loading={saving} disabled={!changed || !valid} onPress={save} />
+          <Button title="Save changes" loading={saving} disabled={!changed} onPress={() => void save()} />
         </View>
       </View>
     </Screen>

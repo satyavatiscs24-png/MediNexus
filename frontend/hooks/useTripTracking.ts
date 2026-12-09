@@ -55,6 +55,10 @@ export function useTripTracking(requestId?: string): TripTrackingState {
   const reload = useCallback(async () => {
     const ctx = await loadTrackingContext(requestId);
     setContext(ctx);
+    if (ctx.mode === 'live_request' && ctx.driverCoordinate) {
+      // Stop local simulated playback once live saved coordinates arrive from backend/Supabase
+      setPlaying(false);
+    }
     const fetched = await fetchDrivingRoute(ctx.pickupCoordinate, ctx.hospitalCoordinate);
     setRoute(fetched);
     setLoading(false);
@@ -89,9 +93,11 @@ export function useTripTracking(requestId?: string): TripTrackingState {
     [route.points, progress],
   );
 
-  // When a real driver shares live GPS without demo playback running, prefer the driver's real pin.
+  // Real device GPS always overrides simulated playback; saved demo fixes take priority whenever playback is paused.
   const ambulanceCoordinate =
-    !playing && context?.driverCoordinate ? context.driverCoordinate : interpolated.coordinate;
+    context?.mode === 'live_request' && context.driverCoordinate && (context.locationSource === 'gps' || !playing)
+      ? context.driverCoordinate
+      : interpolated.coordinate;
 
   const signals = useMemo(
     () => evaluateCorridorSignals(route.points, progress, preemptionEnabled),

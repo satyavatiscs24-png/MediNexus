@@ -5,7 +5,7 @@ import { ChevronRight, LocateFixed, Map as MapIcon, MapPin, Search, SearchX, Shi
 import { EmptyState, Screen, StatusPill } from '@/components/ui';
 import { AppBar } from '@/components/home/AppBar';
 import { HospitalPinMap } from '@/components/hospitals/HospitalPinMap';
-import { listHospitalDirectory } from '@/services/hospital';
+import { listHospitalDirectory, subscribeToHospitalDirectoryUpdates } from '@/services/hospital';
 import { getDriverFix } from '@/services/location';
 import { colors, fonts, radius, sizes } from '@/theme';
 import {
@@ -36,16 +36,24 @@ export default function NearbyHospitals() {
   const [filter, setFilter] = useState<HospitalFilter>('all');
   const [query, setQuery] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const res = await listHospitalDirectory();
     setItems(res.items);
     setSource(res.source);
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(false);
+    const unsub = subscribeToHospitalDirectoryUpdates(() => {
+      void load(true);
+    });
+    const poll = setInterval(() => void load(true), 15000);
+    return () => {
+      unsub();
+      clearInterval(poll);
+    };
   }, [load]);
 
   const locateDevice = async () => {
@@ -191,6 +199,29 @@ export default function NearbyHospitals() {
                         </View>
 
                         <View style={styles.tags}>
+                          <View style={styles.tag}>
+                            <Text style={styles.tagText}>
+                              {h.isAcceptingEmergencies
+                                ? 'Accepting Emergencies'
+                                : h.isReadinessConfirmed
+                                  ? (h.acceptanceStatus ?? 'unconfirmed').toUpperCase()
+                                  : 'Readiness Unconfirmed'}
+                            </Text>
+                          </View>
+                          {h.equipment && h.equipment.length > 0 ? (
+                            <View style={styles.tag}>
+                              <Text style={styles.tagText}>
+                                {h.equipment.filter((e) => e.available_qty > 0).length} Equip Ready
+                              </Text>
+                            </View>
+                          ) : null}
+                          {h.specialists && h.specialists.length > 0 ? (
+                            <View style={styles.tag}>
+                              <Text style={styles.tagText}>
+                                {h.specialists.filter((s) => s.is_present).length} Specialists Present
+                              </Text>
+                            </View>
+                          ) : null}
                           {h.traumaLevel ? (
                             <View style={styles.tag}>
                               <Text style={styles.tagText}>{h.traumaLevel}</Text>
@@ -202,6 +233,11 @@ export default function NearbyHospitals() {
                             </View>
                           ))}
                         </View>
+                        <Text style={styles.muted}>
+                          {h.updatedAt
+                            ? `Last updated: ${new Date(h.updatedAt).toLocaleString()}`
+                            : 'Last updated: Not updated yet'}
+                        </Text>
                       </Pressable>
                     );
                   })}

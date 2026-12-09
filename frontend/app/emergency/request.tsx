@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Phone, Siren, UserRound } from 'lucide-react-native';
+import { Building2, CheckCircle2, Phone, Siren, TriangleAlert, UserRound } from 'lucide-react-native';
 import { Button, ChoiceRow, Input, Screen, StatusPill } from '@/components/ui';
 import { AppBar } from '@/components/home/AppBar';
 import { DemoNotice } from '@/components/emergency/DemoNotice';
@@ -10,8 +10,10 @@ import { useEmergencyDraft } from '@/context/EmergencyDraftContext';
 import { useProfile } from '@/hooks/useProfile';
 import { config } from '@/services/config';
 import { createRequest, EmergencyError, listMyRequests } from '@/services/emergency';
+import { fetchNearbySuitableHospitals } from '@/services/hospital';
 import { colors, fonts, sizes } from '@/theme';
 import { buildPayload, isActive, normalizePhone, sourceLabel, typeLabel, type DraftErrors } from '@/utils/emergency';
+import { formatDistanceMeters, type HospitalWithDistance, type NearbyHospitalTierResult } from '@/utils/hospitals';
 import { maskedPhone } from '@/utils/profile';
 
 /**
@@ -25,6 +27,9 @@ export default function RequestAmbulance() {
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<EmergencyError | null>(null);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbyResult, setNearbyResult] = useState<NearbyHospitalTierResult | null>(null);
+  const [useGeneralFallback, setUseGeneralFallback] = useState(false);
 
   // Set once the request is saved, so clearing the draft does not send the person back to step 1.
   const finished = useRef(false);
@@ -42,6 +47,43 @@ export default function RequestAmbulance() {
     if (!draft.contactPhone) update({ contactPhone: phone });
   }, [phone, draft.contactPhone, update]);
 
+  // Search nearby suitable verified hospitals strictly within 500 m -> 1 km -> 2 km whenever GPS pickup or type changes.
+  const locLat = draft.location?.source === 'gps' ? draft.location.latitude : undefined;
+  const locLon = draft.location?.source === 'gps' ? draft.location.longitude : undefined;
+  useEffect(() => {
+    let active = true;
+    if (locLat == null || locLon == null || !draft.type) {
+      setNearbyResult(null);
+      setNearbyLoading(false);
+      if (draft.receivingHospitalId) {
+        update({ receivingHospitalId: null, receivingHospitalName: null });
+      }
+      return;
+    }
+    setNearbyLoading(true);
+    setUseGeneralFallback(false);
+    fetchNearbySuitableHospitals({ latitude: locLat, longitude: locLon }, draft.type)
+      .then((res) => {
+        if (!active) return;
+        setNearbyResult(res);
+        if (res.hospitals.length > 0) {
+          const stillValid = res.hospitals.find((h) => h.id === draft.receivingHospitalId);
+          const picked = stillValid ?? res.hospitals[0];
+          if (picked.id !== draft.receivingHospitalId || picked.name !== draft.receivingHospitalName) {
+            update({ receivingHospitalId: picked.id, receivingHospitalName: picked.name });
+          }
+        } else if (draft.receivingHospitalId) {
+          update({ receivingHospitalId: null, receivingHospitalName: null });
+        }
+      })
+      .finally(() => {
+        if (active) setNearbyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [locLat, locLon, draft.type]);
+
   const contactPreview = draft.contactPhone.trim() ? maskedPhone(normalizePhone(draft.contactPhone, config.defaultDialCode)) : '—';
   const patientLabel = draft.forSelf ? fullName || 'You' : draft.patientName.trim() || 'Someone else';
 
@@ -58,8 +100,12 @@ export default function RequestAmbulance() {
     try {
       const created = await createRequest(result.payload);
       finished.current = true;
+      const pickedHospName = created.receiving_hospital_name ?? draft.receivingHospitalName ?? '';
       reset();
-      router.replace({ pathname: '/emergency/submitted', params: { id: created.id, fresh: '1' } });
+      router.replace({
+        pathname: '/emergency/submitted',
+        params: { id: created.id, fresh: '1', ...(pickedHospName ? { hospitalName: pickedHospName } : {}) },
+      });
     } catch (e) {
       setFailure(e instanceof EmergencyError ? e : new EmergencyError('unknown', 'Something went wrong. Please try again.'));
       setSubmitting(false);
@@ -111,6 +157,108 @@ export default function RequestAmbulance() {
               )}
               {errors.location ? <Text style={styles.fieldError}>{errors.location}</Text> : null}
             </View>
+          </View>
+
+          {/* Nearby Suitable Hospitals (500 m -> 1 km -> 2 km) */}
+          <View style={styles.hospSection}>
+            <View style={styles.hospHead}>
+              <Text style={styles.section}>Receiving hospital (within 2 km)</Text>
+              {nearbyResult ? (
+                <StatusPill
+                  label={nearbyResult.hospitals.length > 0 ? `WITHIN ${nearbyResult.radiusLabel.toUpperCase()}` : 'NONE IN 2 KM'}
+                  tone={nearbyResult.hospitals.length > 0 ? 'info' : 'warning'}
+                />
+              ) : null}
+            </View>
+            {locLat == null || locLon == null ? (
+              <View style={styles.hospNotice}>
+                <TriangleAlert size={16} color={colors.warning} />
+                <Text style={styles.muted}>
+                  Use GPS location above to view suitable hospitals within 500 m, 1 km, or 2 km. Without GPS coordinates, responders will use general dispatch.
+                </Text>
+              </View>
+            ) : nearbyLoading ? (
+              <View style={styles.hospLoading}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.muted}>Searching verified hospitals (500 m → 1 km → 2 km)…</Text>
+              </View>
+            ) : nearbyResult && nearbyResult.hospitals.length > 0 ? (
+              <View style={styles.hospList}>
+                {nearbyResult.expanded ? (
+                  <Text style={styles.muted}>No suitable hospital found within 500 m; showing nearest matches within {nearbyResult.radiusLabel}.</Text>
+                ) : null}
+                {nearbyResult.hospitals.map((h: HospitalWithDistance) => {
+                  const selected = draft.receivingHospitalId === h.id;
+                  const eqSummary =
+                    h.equipment && h.equipment.length > 0
+                      ? h.equipment
+                          .filter((e) => e.status === 'available' && e.available_qty > 0)
+                          .slice(0, 3)
+                          .map((e) => e.name)
+                          .join(' · ')
+                      : [h.oxygenReady ? 'Oxygen' : null, h.equipmentReady ? 'Critical Equipment' : null, h.icuReady ? 'ICU Bay' : null]
+                          .filter(Boolean)
+                          .join(' · ') || 'Standard ED Facilities';
+                  const bedsSummary = `${h.emergencyAvailable} ER · ${h.icuAvailable} ICU · ${h.generalAvailable} General open`;
+                  const acceptLabel =
+                    h.acceptanceStatus === 'limited' ? 'Limited Capacity' : h.isAcceptingEmergencies ? 'Accepting Emergencies' : 'Check Availability';
+                  return (
+                    <Pressable
+                      key={h.id}
+                      onPress={() => {
+                        setUseGeneralFallback(false);
+                        update({ receivingHospitalId: h.id, receivingHospitalName: h.name });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select ${h.name}`}
+                      style={[styles.hospCard, selected && styles.hospCardSelected]}
+                    >
+                      <View style={styles.hospCardTop}>
+                        <View style={styles.hospTitleRow}>
+                          <Building2 size={16} color={selected ? colors.primary : colors.navy} />
+                          <Text style={styles.hospName} numberOfLines={1}>
+                            {h.name}
+                          </Text>
+                        </View>
+                        <Text style={styles.hospDist}>{formatDistanceMeters(h.distanceMeters)}</Text>
+                      </View>
+                      <Text style={styles.hospAccept}>{acceptLabel}</Text>
+                      <Text style={styles.hospMeta}>Beds: {bedsSummary}</Text>
+                      <Text style={styles.hospMeta} numberOfLines={1}>
+                        Facilities: {eqSummary}
+                      </Text>
+                      {selected ? (
+                        <View style={styles.selectedTag}>
+                          <CheckCircle2 size={14} color={colors.primary} />
+                          <Text style={styles.selectedTagText}>Selected receiving hospital</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.hospEmpty}>
+                <View style={styles.hospTitleRow}>
+                  <TriangleAlert size={16} color={colors.emergency} />
+                  <Text style={styles.hospEmptyTitle}>No suitable hospitals within 2 km</Text>
+                </View>
+                <Text style={styles.muted}>
+                  {nearbyResult?.message ?? 'No suitable hospitals with confirmed emergency capacity exist within 2 km.'}
+                </Text>
+                <View style={styles.fallbackBtns}>
+                  <Button title="Call 112 Emergency" variant="emergency" onPress={() => void Linking.openURL('tel:112')} />
+                  <Button
+                    title={useGeneralFallback ? 'General dispatch selected ✓' : 'Use general dispatch fallback'}
+                    variant="secondary"
+                    onPress={() => {
+                      setUseGeneralFallback(true);
+                      update({ receivingHospitalId: null, receivingHospitalName: null });
+                    }}
+                  />
+                </View>
+              </View>
+            )}
           </View>
 
           {/* Who */}
@@ -182,6 +330,16 @@ export default function RequestAmbulance() {
             <SummaryRow k="Emergency" v={draft.type ? typeLabel(draft.type) : '—'} />
             <SummaryRow k="Patient" v={patientLabel} />
             <SummaryRow k="Pickup" v={draft.location?.address ?? '—'} />
+            <SummaryRow
+              k="Hospital"
+              v={
+                draft.receivingHospitalName
+                  ? draft.receivingHospitalName
+                  : useGeneralFallback
+                    ? 'General emergency dispatch (no hospital within 2 km)'
+                    : 'Not pre-selected'
+              }
+            />
             <SummaryRow k="Contact" v={contactPreview} />
           </View>
 
@@ -243,5 +401,23 @@ const styles = StyleSheet.create({
   safety: { fontFamily: fonts.regular, fontSize: 10, lineHeight: 15, color: colors.textMuted, textAlign: 'center' },
   failure: { backgroundColor: colors.emergencyTint, borderColor: colors.emergencyBorder, borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   failureText: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.navy },
+  hospSection: { gap: 10 },
+  hospHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  hospNotice: { flexDirection: 'row', gap: 8, backgroundColor: colors.surface, borderRadius: 14, padding: 12, alignItems: 'center' },
+  hospLoading: { flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 14, alignItems: 'center' },
+  hospList: { gap: 10 },
+  hospCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, borderWidth: 1.5, borderColor: colors.border, gap: 4 },
+  hospCardSelected: { borderColor: colors.primary, backgroundColor: '#F3F7FF' },
+  hospCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  hospTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  hospName: { fontFamily: fonts.bold, fontSize: 13, color: colors.navy, flex: 1 },
+  hospDist: { fontFamily: fonts.bold, fontSize: 12, color: colors.primary },
+  hospAccept: { fontFamily: fonts.semibold, fontSize: 11, color: colors.success },
+  hospMeta: { fontFamily: fonts.regular, fontSize: 11, color: colors.textMuted },
+  selectedTag: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  selectedTagText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.primary },
+  hospEmpty: { backgroundColor: colors.emergencyTint, borderColor: colors.emergencyBorder, borderWidth: 1, borderRadius: 16, padding: 14, gap: 8 },
+  hospEmptyTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.navy },
+  fallbackBtns: { gap: 8, marginTop: 4 },
   footnote: { fontFamily: fonts.regular, fontSize: 10, color: colors.textMuted, textAlign: 'center' },
 });

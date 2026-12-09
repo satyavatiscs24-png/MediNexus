@@ -68,9 +68,15 @@ export default function Profile() {
     },
     {
       title: 'Emergency contact',
-      subtitle: 'Manage ICE contacts for your account',
+      subtitle: 'Manage prioritized ICE contacts',
       icon: <ContactRound size={20} color={colors.primary} />,
       onPress: () => router.push('/profile/emergency-contacts'),
+    },
+    {
+      title: 'Medical profile (optional)',
+      subtitle: 'Blood group, allergies, vitals & notes',
+      icon: <HeartHandshake size={20} color={colors.primary} />,
+      onPress: () => router.push('/profile/medical' as never),
     },
     {
       title: 'Notification preferences',

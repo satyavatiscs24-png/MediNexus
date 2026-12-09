@@ -1,12 +1,11 @@
+import { config } from './config';
 import { supabase } from './supabase';
 import type { NewRequestPayload, EmergencyType, LocationSource, RequestStatus } from '@/utils/emergency';
 import type { Priority } from '@/utils/trip';
 
 /**
- * Emergency request data access (Supabase table `emergency_requests`, migration 002).
- * Every call is real; nothing is simulated. Row Level Security limits each person to their own rows.
- * Creating a row records a DEMO request only. It does not contact or dispatch anything.
- * When the FastAPI backend arrives (Phase 13), only this file changes.
+ * Emergency request data access (FastAPI `/api/v1/emergencies` + Supabase table `emergency_requests`).
+ * Every call uses authenticated user JWT under Row Level Security.
  */
 
 export interface EmergencyRequest {
@@ -24,6 +23,10 @@ export interface EmergencyRequest {
   longitude: number | null;
   location_source: LocationSource;
   status: RequestStatus;
+  receiving_hospital_id?: string | null;
+  receiving_hospital_name?: string | null;
+  hospital_id?: string | null;
+  hospital_name?: string | null;
   /** Set by the database from the category (migration 003). A demo rule, not clinical triage. */
   priority: Priority;
   cancelled_at: string | null;
@@ -88,7 +91,72 @@ function client() {
 export async function createRequest(payload: NewRequestPayload): Promise<EmergencyRequest> {
   const db = client();
   try {
-    const { data, error } = await db.from('emergency_requests').insert(payload).select('*').single();
+    const { data: sessionData } = await db.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (token && config.apiUrl && payload.latitude != null && payload.longitude != null) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch(`${config.apiUrl.replace(/\/+$/, '')}/api/v1/emergencies`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
+
+        if (resp.ok) {
+          const snap = (await resp.json()) as Record<string, unknown>;
+          return {
+            id: String(snap.id),
+            reference: String(snap.reference),
+            user_id: String(snap.user_id ?? sessionData.session?.user?.id ?? ''),
+            emergency_type: payload.emergency_type,
+            for_self: payload.for_self,
+            patient_name: String(snap.patient_name ?? payload.patient_name),
+            patient_age: payload.patient_age,
+            contact_phone: String(snap.contact_phone ?? payload.contact_phone),
+            pickup_address: String(snap.pickup_address ?? payload.pickup_address),
+            notes: (snap.notes as string | null) ?? payload.notes,
+            latitude: (snap.latitude as number | null) ?? payload.latitude,
+            longitude: (snap.longitude as number | null) ?? payload.longitude,
+            location_source: payload.location_source,
+            status: (snap.request_status as RequestStatus) ?? 'submitted',
+            receiving_hospital_id: (snap.receiving_hospital_id as string | null) ?? payload.receiving_hospital_id ?? null,
+            receiving_hospital_name: (snap.receiving_hospital_name as string | null) ?? (snap.hospital_name as string | null) ?? null,
+            hospital_id: (snap.hospital_id as string | null) ?? null,
+            hospital_name: (snap.hospital_name as string | null) ?? null,
+            priority: (snap.priority as Priority) ?? 'medium',
+            cancelled_at: null,
+            created_at: String(snap.created_at ?? new Date().toISOString()),
+            updated_at: String(snap.updated_at ?? new Date().toISOString()),
+          };
+        }
+        if (resp.status === 409) {
+          const body = (await resp.json().catch(() => ({}))) as { detail?: string };
+          throw new EmergencyError('active_exists', body.detail || MESSAGES.active_exists);
+        }
+        if (resp.status === 403) {
+          const body = (await resp.json().catch(() => ({}))) as { detail?: string };
+          throw new EmergencyError('forbidden', body.detail || MESSAGES.forbidden);
+        }
+        if (resp.status === 400 || resp.status === 422) {
+          const body = (await resp.json().catch(() => ({}))) as { detail?: string };
+          throw new EmergencyError('invalid', body.detail || MESSAGES.invalid);
+        }
+      } catch (apiErr) {
+        if (apiErr instanceof EmergencyError) throw apiErr;
+        // Network/timeout reaching FastAPI falls through to direct Supabase RLS insert below
+      }
+    }
+
+    let { data, error } = await db.from('emergency_requests').insert(payload).select('*').single();
+    if (error && payload.receiving_hospital_id && /receiving_hospital_id|PGRST204|42703|42501/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+      const { receiving_hospital_id: _omitted, ...basePayload } = payload;
+      ({ data, error } = await db.from('emergency_requests').insert(basePayload).select('*').single());
+    }
     if (error) throw error;
     return data as EmergencyRequest;
   } catch (e) {

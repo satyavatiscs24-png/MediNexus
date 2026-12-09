@@ -1,4 +1,4 @@
-import { firstName, greetingFor, initials, resolveEmail, resolveFullName, resolvePhone, roleLabel } from '../utils/profile';
+import { firstName, greetingFor, initials, resolveEmail, resolveFullName, resolvePhone, roleLabel, validatePersonalProfile } from '../utils/profile';
 
 describe('profile helpers', () => {
   it('prefers the profile row, then sign-up metadata', () => {
@@ -42,5 +42,40 @@ describe('maskedPhone', () => {
   it('handles missing numbers', () => {
     expect(maskedPhone('')).toBe('No mobile number');
     expect(maskedPhone('12')).toBe('No mobile number');
+  });
+});
+
+describe('validatePersonalProfile', () => {
+  it('validates and normalizes full name, phone, address, city, state, and pin_code', () => {
+    const ok = validatePersonalProfile({
+      fullName: '  Maya Patel ',
+      phone: '9876543210',
+      homeAddress: '14 Residency Cross',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pinCode: '560025',
+    });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.value.full_name).toBe('Maya Patel');
+      expect(ok.value.phone).toBe('+919876543210');
+      expect(ok.value.home_address).toBe('14 Residency Cross');
+      expect(ok.value.pin_code).toBe('560025');
+    }
+
+    const bad = validatePersonalProfile({
+      fullName: 'A',
+      phone: '12',
+      homeAddress: '',
+      city: '',
+      state: '',
+      pinCode: '12',
+    });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.errors.fullName).toBeTruthy();
+      expect(bad.errors.phone).toBeTruthy();
+      expect(bad.errors.pinCode).toBeTruthy();
+    }
   });
 });

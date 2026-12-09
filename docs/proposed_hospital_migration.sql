@@ -1,0 +1,40 @@
+-- LifeSaver PROPOSED Additive Hospital Enhancement Migration (NOT EXECUTED)
+-- Purpose: Documents optional additive schema/RLS enhancements discovered while building apps/hospital-web
+-- on top of Migrations 001-007. Review and approve before executing in Supabase.
+--
+-- Current 001-007 Gaps Handled Gracefully by apps/hospital-web without this migration:
+--   1. public.hospital_staff policy "staff read own or admin" (003) only lets hospital staff view their
+--      own staff record; colleague staff lists cannot be queried directly by hospital_admin.
+--   2. public.hospital_capacity tracks aggregate integer bed counts per category rather than individual
+--      named bed/room IDs (e.g., "ICU-104").
+--
+-- Proposed Additive Enhancement 1: Allow active hospital_admin to view colleagues at their own hospital_id
+-- (still blocks cross-hospital reads and blocks non-admin hospital roles if desired):
+--
+-- drop policy if exists "staff read own or hospital_admin" on public.hospital_staff;
+-- create policy "staff read own or hospital_admin" on public.hospital_staff
+--   for select to authenticated
+--   using (
+--     user_id = auth.uid()
+--     or public.has_role(auth.uid(), 'admin')
+--     or exists (
+--       select 1 from public.hospital_staff me
+--        where me.user_id = auth.uid()
+--          and me.hospital_id = hospital_staff.hospital_id
+--          and me.is_active = true
+--          and me.staff_role = 'hospital_admin'
+--     )
+--   );
+--
+-- Proposed Additive Enhancement 2: Optional per-bed room tracking table (only if room-level assignment is desired):
+--
+-- create table if not exists public.hospital_bed_units (
+--   id           uuid primary key default gen_random_uuid(),
+--   hospital_id  uuid not null references public.hospitals (id) on delete cascade,
+--   category     text not null check (category in ('general', 'emergency', 'icu', 'isolation', 'pediatric')),
+--   bed_code     text not null,
+--   status       text not null default 'available' check (status in ('available', 'occupied', 'cleaning', 'maintenance')),
+--   updated_by   uuid references public.users (id) on delete set null,
+--   updated_at   timestamptz not null default now(),
+--   unique (hospital_id, bed_code)
+-- );

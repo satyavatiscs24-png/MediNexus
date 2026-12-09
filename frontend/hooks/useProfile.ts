@@ -63,6 +63,10 @@ export function useProfile() {
     fullName: resolveFullName(profile, user),
     email: resolveEmail(profile, user),
     phone: resolvePhone(profile, user),
+    homeAddress: profile?.home_address ?? '',
+    city: profile?.city ?? '',
+    state: profile?.state ?? '',
+    pinCode: profile?.pin_code ?? '',
     emailVerified: Boolean(user?.email_confirmed_at),
     phoneVerified: Boolean(user?.phone_confirmed_at),
   };

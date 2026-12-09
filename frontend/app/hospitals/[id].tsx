@@ -6,7 +6,7 @@ import { Button, EmptyState, Screen, StatusPill } from '@/components/ui';
 import { AppBar } from '@/components/home/AppBar';
 import { HospitalPinMap } from '@/components/hospitals/HospitalPinMap';
 import { DemoNotice } from '@/components/emergency/DemoNotice';
-import { getHospitalDirectoryItem } from '@/services/hospital';
+import { getHospitalDirectoryItem, subscribeToHospitalDirectoryUpdates } from '@/services/hospital';
 import { colors, fonts, radius } from '@/theme';
 import { hospitalAvailabilityInfo, type HospitalDirectoryItem } from '@/utils/hospitals';
 
@@ -22,20 +22,31 @@ export default function HospitalDetail() {
   const [source, setSource] = useState<'supabase' | 'demo_fallback'>('supabase');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    if (!id) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const res = await getHospitalDirectoryItem(String(id));
-    setHospital(res.item);
-    setSource(res.source);
-    setLoading(false);
-  }, [id]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!id) {
+        setLoading(false);
+        return;
+      }
+      if (!silent) setLoading(true);
+      const res = await getHospitalDirectoryItem(String(id));
+      setHospital(res.item);
+      setSource(res.source);
+      if (!silent) setLoading(false);
+    },
+    [id],
+  );
 
   useEffect(() => {
-    void load();
+    void load(false);
+    const unsub = subscribeToHospitalDirectoryUpdates(() => {
+      void load(true);
+    });
+    const poll = setInterval(() => void load(true), 15000);
+    return () => {
+      unsub();
+      clearInterval(poll);
+    };
   }, [load]);
 
   if (loading) {
@@ -114,6 +125,29 @@ export default function HospitalDetail() {
 
           <HospitalPinMap hospitals={[{ ...hospital, distanceMeters: null }]} height={200} />
 
+          {/* Emergency Readiness & Last Updated */}
+          <View style={styles.card}>
+            <View style={styles.cardHead}>
+              <ShieldCheck size={18} color={hospital.isAcceptingEmergencies ? colors.success : colors.warning} />
+              <Text style={styles.cardTitle}>
+                {hospital.isAcceptingEmergencies
+                  ? 'Accepting Emergencies'
+                  : hospital.isReadinessConfirmed
+                    ? `Readiness: ${(hospital.acceptanceStatus ?? 'unconfirmed').toUpperCase()}`
+                    : 'Emergency Readiness Unconfirmed'}
+              </Text>
+            </View>
+            <Text style={styles.muted}>
+              Doctors on Duty: {hospital.doctorsAvailable ?? 0} · Nurses: {hospital.nursesAvailable ?? 0} ·{' '}
+              ICU: {hospital.icuReady ? 'Ready' : 'Unconfirmed'} · Oxygen: {hospital.oxygenReady ? 'Ready' : 'Unconfirmed'}
+            </Text>
+            <Text style={styles.muted}>
+              {hospital.updatedAt
+                ? `Last updated: ${new Date(hospital.updatedAt).toLocaleString()}`
+                : 'Last updated: Not updated by hospital staff yet'}
+            </Text>
+          </View>
+
           {/* Bed capacity breakdown */}
           <View style={styles.card}>
             <View style={styles.cardHead}>
@@ -123,7 +157,55 @@ export default function HospitalDetail() {
             <BedRow label="Emergency Beds" available={hospital.emergencyAvailable} total={hospital.emergencyTotal} />
             <BedRow label="ICU Beds" available={hospital.icuAvailable} total={hospital.icuTotal} />
             <BedRow label="General Beds" available={hospital.generalAvailable} total={hospital.generalTotal} />
+            {(hospital.isolationTotal ?? 0) > 0 ? (
+              <BedRow label="Isolation Beds" available={hospital.isolationAvailable ?? 0} total={hospital.isolationTotal ?? 0} />
+            ) : null}
+            {(hospital.pediatricTotal ?? 0) > 0 ? (
+              <BedRow label="Pediatric Beds" available={hospital.pediatricAvailable ?? 0} total={hospital.pediatricTotal ?? 0} />
+            ) : null}
             {hospital.traumaNotes ? <Text style={styles.notes}>{hospital.traumaNotes}</Text> : null}
+          </View>
+
+          {/* Medical Equipment & Quantities */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Available Equipment &amp; Quantities</Text>
+            {hospital.equipment && hospital.equipment.length > 0 ? (
+              <View style={{ gap: 6 }}>
+                {hospital.equipment.map((eq) => (
+                  <View key={eq.id} style={styles.bedTop}>
+                    <Text style={styles.bedLabel}>{eq.name}</Text>
+                    <Text style={styles.bedVal}>
+                      {eq.available_qty} / {eq.total_qty} ({eq.status.replace(/_/g, ' ')})
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={styles.muted}>No active hospital equipment inventory published yet.</Text>
+            )}
+          </View>
+
+          {/* Doctor & Specialist Availability */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Specialist Availability</Text>
+            {hospital.specialists && hospital.specialists.length > 0 ? (
+              <View style={{ gap: 8 }}>
+                {hospital.specialists.map((sp) => (
+                  <View key={sp.id} style={styles.bedTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.bedLabel}>{sp.specialization}</Text>
+                      <Text style={styles.muted}>
+                        {sp.doctor_name}
+                        {sp.availability_date ? ` · ${sp.availability_date}` : ''}
+                      </Text>
+                    </View>
+                    <StatusPill label={sp.is_present ? 'PRESENT' : 'ABSENT'} tone={sp.is_present ? 'success' : 'neutral'} />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={styles.muted}>No specialist attendance schedule published yet.</Text>
+            )}
           </View>
 
           {hospital.specialties.length > 0 ? (
